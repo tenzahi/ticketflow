@@ -20,9 +20,25 @@ public class SeatReservationService {
     }
 
     @Transactional
-    public boolean holdSeat(Long eventId, Long seatId) {
+    public HeldSeat holdSeat(Long eventId, Long seatId) {
         int updated = seatRepository.holdIfAvailable(
                 eventId, seatId, SeatStatus.AVAILABLE, SeatStatus.HELD);
+        if (updated == 1) {
+            Seat seat = seatRepository.findByIdAndEvent_Id(seatId, eventId)
+                    .orElseThrow(() -> new SeatNotFoundException(eventId, seatId));
+            availabilityService.publish(seat);
+            return new HeldSeat(true, seat.getPrice());
+        }
+        if (!seatRepository.existsByIdAndEvent_Id(seatId, eventId)) {
+            throw new SeatNotFoundException(eventId, seatId);
+        }
+        return new HeldSeat(false, null);
+    }
+
+    @Transactional
+    public boolean releaseSeat(Long eventId, Long seatId) {
+        int updated = seatRepository.releaseIfHeld(
+                eventId, seatId, SeatStatus.HELD, SeatStatus.AVAILABLE);
         if (updated == 1) {
             Seat seat = seatRepository.findByIdAndEvent_Id(seatId, eventId)
                     .orElseThrow(() -> new SeatNotFoundException(eventId, seatId));

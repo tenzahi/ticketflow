@@ -31,4 +31,19 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
             @Param("availableStatus") SeatStatus availableStatus,
             @Param("heldStatus") SeatStatus heldStatus
     );
+
+    @Modifying
+    @Query("""
+            update Seat s
+            set s.status = :availableStatus
+            where s.id = :seatId
+              and s.event.id = :eventId
+              and s.status = :heldStatus
+            """)
+    int releaseIfHeld(
+            @Param("eventId") Long eventId,
+            @Param("seatId") Long seatId,
+            @Param("heldStatus") SeatStatus heldStatus,
+            @Param("availableStatus") SeatStatus availableStatus
+    );
 }

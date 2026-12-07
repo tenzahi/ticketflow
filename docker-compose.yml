@@ -4,18 +4,77 @@ services:
     container_name: ticketflow-postgres
     restart: always
     environment:
-      POSTGRES_USER: ticketflow
-      POSTGRES_PASSWORD: ticketflow
+      POSTGRES_USER: ${POSTGRES_USER:-ticketflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ticketflow}
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ticketflow"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\""]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  seat-service:
+    build:
+      context: ./seat-service
+    environment:
+      SEAT_DB_URL: ${SEAT_DB_URL:-jdbc:postgresql://postgres:5432/seat_db}
+      SEAT_DB_USER: ${SEAT_DB_USER:-ticketflow}
+      SEAT_DB_PASSWORD: ${SEAT_DB_PASSWORD:-ticketflow}
+    ports:
+      - "8082:8082"
+      - "9090:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ticket-service:
+    build:
+      context: ./ticket-service
+    environment:
+      TICKET_DB_URL: ${TICKET_DB_URL:-jdbc:postgresql://postgres:5432/ticket_db}
+      TICKET_DB_USER: ${TICKET_DB_USER:-ticketflow}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:-ticketflow}
+      SEAT_GRPC_TARGET: ${SEAT_GRPC_TARGET:-static://seat-service:9090}
+      BANK_SOAP_URL: ${BANK_SOAP_URL:-http://bank-service:8083/ws}
+      TICKET_CURRENCY: ${TICKET_CURRENCY:-TND}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seat-service:
+        condition: service_started
+
+  bank-service:
+    build:
+      context: ./bank-service
+    environment:
+      BANK_DB_URL: ${BANK_DB_URL:-jdbc:postgresql://postgres:5432/bank_db}
+      BANK_DB_USER: ${BANK_DB_USER:-ticketflow}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:-ticketflow}
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    environment:
+      TICKET_SERVICE_URL: ${TICKET_SERVICE_URL:-http://ticket-service:8081}
+      SEAT_SERVICE_URL: ${SEAT_SERVICE_URL:-http://seat-service:8082}
+      BANK_SERVICE_URL: ${BANK_SERVICE_URL:-http://bank-service:8083}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - ticket-service
+      - seat-service
+      - bank-service
 
 volumes:
   pgdata:

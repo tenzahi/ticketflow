@@ -31,8 +31,32 @@ public class SeatGrpcService extends SeatServiceGrpc.SeatServiceImplBase {
         }
 
         try {
-            boolean held = seatReservationService.holdSeat(request.getEventId(), request.getSeatId());
-            responseObserver.onNext(HoldSeatResponse.newBuilder().setHeld(held).build());
+            var result = seatReservationService.holdSeat(request.getEventId(), request.getSeatId());
+            HoldSeatResponse.Builder response = HoldSeatResponse.newBuilder().setHeld(result.held());
+            if (result.held()) {
+                response.setPrice(result.price().toPlainString());
+            }
+            responseObserver.onNext(response.build());
+            responseObserver.onCompleted();
+        } catch (SeatNotFoundException exception) {
+            responseObserver.onError(Status.NOT_FOUND
+                    .withDescription(exception.getMessage())
+                    .asRuntimeException());
+        }
+    }
+
+    @Override
+    public void releaseSeat(ReleaseSeatRequest request, StreamObserver<ReleaseSeatResponse> responseObserver) {
+        if (request.getEventId() <= 0 || request.getSeatId() <= 0) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("Event and seat IDs must be positive")
+                    .asRuntimeException());
+            return;
+        }
+
+        try {
+            boolean released = seatReservationService.releaseSeat(request.getEventId(), request.getSeatId());
+            responseObserver.onNext(ReleaseSeatResponse.newBuilder().setReleased(released).build());
             responseObserver.onCompleted();
         } catch (SeatNotFoundException exception) {
             responseObserver.onError(Status.NOT_FOUND

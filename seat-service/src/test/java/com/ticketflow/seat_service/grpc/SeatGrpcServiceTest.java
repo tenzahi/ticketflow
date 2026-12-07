@@ -3,6 +3,7 @@ package com.ticketflow.seat_service.grpc;
 import com.ticketflow.seat_service.exception.EventNotFoundException;
 import com.ticketflow.seat_service.exception.SeatNotFoundException;
 import com.ticketflow.seat_service.service.SeatAvailabilityService;
+import com.ticketflow.seat_service.service.HeldSeat;
 import com.ticketflow.seat_service.service.SeatReservationService;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
@@ -14,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,7 +43,7 @@ class SeatGrpcServiceTest {
 
     @Test
     void returnsWhetherTheSeatWasHeld() {
-        when(seatReservationService.holdSeat(10L, 20L)).thenReturn(false);
+        when(seatReservationService.holdSeat(10L, 20L)).thenReturn(new HeldSeat(false, null));
         TestObserver<HoldSeatResponse> observer = new TestObserver<>();
         HoldSeatRequest request = HoldSeatRequest.newBuilder()
                 .setEventId(10L)
@@ -52,6 +54,37 @@ class SeatGrpcServiceTest {
 
         assertEquals(1, observer.values.size());
         assertFalse(observer.values.get(0).getHeld());
+        assertTrue(observer.completed);
+    }
+
+    @Test
+    void includesAuthoritativePriceWhenHoldingSeat() {
+        when(seatReservationService.holdSeat(10L, 20L))
+                .thenReturn(new HeldSeat(true, new BigDecimal("50.00")));
+        TestObserver<HoldSeatResponse> observer = new TestObserver<>();
+        HoldSeatRequest request = HoldSeatRequest.newBuilder()
+                .setEventId(10L)
+                .setSeatId(20L)
+                .build();
+
+        grpcService.holdSeat(request, observer);
+
+        assertTrue(observer.values.get(0).getHeld());
+        assertEquals("50.00", observer.values.get(0).getPrice());
+    }
+
+    @Test
+    void releasesSeatAndReturnsResult() {
+        when(seatReservationService.releaseSeat(10L, 20L)).thenReturn(true);
+        TestObserver<ReleaseSeatResponse> observer = new TestObserver<>();
+        ReleaseSeatRequest request = ReleaseSeatRequest.newBuilder()
+                .setEventId(10L)
+                .setSeatId(20L)
+                .build();
+
+        grpcService.releaseSeat(request, observer);
+
+        assertTrue(observer.values.get(0).getReleased());
         assertTrue(observer.completed);
     }
 
@@ -67,6 +100,20 @@ class SeatGrpcServiceTest {
 
         assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(observer.error).getCode());
         verify(seatReservationService, never()).holdSeat(0L, 20L);
+    }
+
+    @Test
+    void rejectsNonPositiveReleaseIds() {
+        TestObserver<ReleaseSeatResponse> observer = new TestObserver<>();
+        ReleaseSeatRequest request = ReleaseSeatRequest.newBuilder()
+                .setEventId(0L)
+                .setSeatId(20L)
+                .build();
+
+        grpcService.releaseSeat(request, observer);
+
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(observer.error).getCode());
+        verify(seatReservationService, never()).releaseSeat(0L, 20L);
     }
 
     @Test

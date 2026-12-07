@@ -1,15 +1,20 @@
 openapi: 3.0.3
 info:
-  title: TicketFlow - API Spectateurs (ticket-service)
+  title: TicketFlow - API REST
   version: 1.0.0
   description: |
     API REST du ticket-service de TicketFlow, plateforme de billetterie de concerts
-    en microservices. Elle permet de gerer les spectateurs : creation, consultation,
-    modification et suppression (user story US-10).
+    en microservices. Elle permet de gerer les spectateurs (US-10) et de transmettre
+    les demandes de reservation de places au seat-service via gRPC, ainsi que l'achat
+    et l'annulation de billets avec paiement SOAP aupres du bank-service.
 
     - Le client passe par l'API Gateway (port 8080), qui redirige toutes les
       requetes /api/v1/** vers le ticket-service (port 8081).
-    - Les donnees sont stockees dans PostgreSQL (base ticket_db, table spectateurs).
+    - Les spectateurs et billets sont stockes dans PostgreSQL (base ticket_db).
+    - Les places sont gerees par le seat-service; le prix renvoye par ce service fait foi.
+    - Une erreur de paiement conserve le billet et la place en attente; le client peut
+      relancer le paiement avec PUT. Une annulation d'un remboursement en attente
+      se relance en repetant DELETE.
     - Format des echanges : JSON.
 servers:
   - url: http://localhost:8080
@@ -19,7 +24,169 @@ servers:
 tags:
   - name: Spectateurs
     description: Gestion des spectateurs (CRUD avec validation)
+  - name: Seats
+    description: Reservation de places via le seat-service
+  - name: Billets
+    description: Achat, consultation et annulation de billets
 paths:
+  /api/v1/billets:
+    get:
+      tags: [Billets]
+      summary: Lister les billets
+      operationId: listerBillets
+      responses:
+        '200':
+          description: Liste des billets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Billet'
+    post:
+      tags: [Billets]
+      summary: Acheter un billet
+      description: |
+        Le client fournit un spectateur, un evenement et une place. Le ticket-service
+        bloque la place via gRPC, recupere son prix, cree le billet et demande
+        l'autorisation de paiement a la banque via SOAP. Le prix ne vient jamais du client.
+      operationId: acheterBillet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AchatBillet'
+            example:
+              spectateurId: 1
+              eventId: 1
+              seatId: 2
+      responses:
+        '201':
+          description: Paiement autorise et billet cree
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '202':
+          description: Paiement indisponible; billet et place conserves en attente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '400':
+          description: Identifiants absents ou invalides
+        '404':
+          $ref: '#/components/responses/SpectateurIntrouvable'
+        '409':
+          description: Place deja reservee
+        '502':
+          description: Reponse invalide ou erreur inattendue du seat-service
+        '503':
+          description: Seat-service indisponible ou delai depasse
+  /api/v1/billets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identifiant du billet
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    get:
+      tags: [Billets]
+      summary: Consulter un billet
+      operationId: consulterBillet
+      responses:
+        '200':
+          description: Billet trouve
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '404':
+          $ref: '#/components/responses/BilletIntrouvable'
+    put:
+      tags: [Billets]
+      summary: Relancer un paiement en attente
+      description: Cette operation est idempotente et n'accepte que le statut PAIEMENT_EN_ATTENTE.
+      operationId: relancerPaiement
+      responses:
+        '200':
+          description: Paiement autorise
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '202':
+          description: Paiement toujours en attente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '404':
+          $ref: '#/components/responses/BilletIntrouvable'
+        '409':
+          description: Le billet n'est pas en statut PAIEMENT_EN_ATTENTE
+    delete:
+      tags: [Billets]
+      summary: Annuler un billet
+      description: |
+        Un billet paye est annule uniquement apres confirmation du remboursement.
+        Si la banque est indisponible, le billet passe en REMBOURSEMENT_EN_ATTENTE;
+        repeter DELETE relance la reconciliation du remboursement.
+      operationId: annulerBillet
+      responses:
+        '204':
+          description: Billet annule et place liberee
+        '202':
+          description: Paiement ou remboursement toujours en attente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billet'
+        '404':
+          $ref: '#/components/responses/BilletIntrouvable'
+  /api/v1/events/{eventId}/seats/{seatId}/hold:
+    post:
+      tags: [Seats]
+      summary: Reserver une place disponible
+      description: |
+        Le ticket-service transmet la demande au seat-service via gRPC.
+        Cette operation reserve la place, mais ne cree pas de billet et ne
+        declenche pas le paiement.
+      operationId: reserverPlace
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identifiant de l'evenement
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: seatId
+          in: path
+          required: true
+          description: Identifiant de la place
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '204':
+          description: Place reservee avec succes
+        '400':
+          description: Identifiant invalide
+        '404':
+          description: Evenement ou place introuvable
+        '409':
+          description: Place deja reservee
+        '502':
+          description: Erreur inattendue du seat-service
+        '503':
+          description: Seat-service indisponible ou delai depasse
   /api/v1/spectateurs:
     get:
       tags: [Spectateurs]
@@ -146,6 +313,59 @@ paths:
           $ref: '#/components/responses/SpectateurIntrouvable'
 components:
   schemas:
+    AchatBillet:
+      type: object
+      description: Informations minimales pour acheter un billet; le prix est determine par seat-service.
+      required: [spectateurId, eventId, seatId]
+      properties:
+        spectateurId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 1
+        eventId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 1
+        seatId:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 2
+    Billet:
+      type: object
+      required: [id, spectateurId, eventId, seatId, montant, devise, statut, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+        spectateurId:
+          type: integer
+          format: int64
+        eventId:
+          type: integer
+          format: int64
+        seatId:
+          type: integer
+          format: int64
+        montant:
+          type: number
+          format: double
+          description: Prix renvoye par seat-service
+        devise:
+          type: string
+          example: TND
+        statut:
+          type: string
+          enum: [PAIEMENT_EN_ATTENTE, PAYE, REMBOURSEMENT_EN_ATTENTE, ANNULE]
+        transactionId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
     SpectateurInput:
       type: object
       description: Donnees envoyees pour creer ou modifier un spectateur
@@ -254,3 +474,14 @@ components:
             error: Conflict
             message: 'Email deja utilise : amine@mail.com'
             path: /api/v1/spectateurs
+    BilletIntrouvable:
+      description: Aucun billet avec cet identifiant
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erreur'
+          example:
+            status: 404
+            error: Not Found
+            message: 'Billet introuvable : 99'
+            path: /api/v1/billets/99

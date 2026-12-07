@@ -7,6 +7,7 @@ option java_package = "com.ticketflow.seat_service.grpc";
 
 service SeatService {
   rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
+  rpc ReleaseSeat(ReleaseSeatRequest) returns (ReleaseSeatResponse);
   rpc WatchAvailability(WatchAvailabilityRequest) returns (stream AvailabilityUpdate);
 }
 
@@ -17,6 +18,16 @@ message HoldSeatRequest {
 
 message HoldSeatResponse {
   bool held = 1;
+  string price = 2;
+}
+
+message ReleaseSeatRequest {
+  int64 event_id = 1;
+  int64 seat_id = 2;
+}
+
+message ReleaseSeatResponse {
+  bool released = 1;
 }
 
 message WatchAvailabilityRequest {

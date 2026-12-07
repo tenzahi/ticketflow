@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,11 +48,14 @@ class SeatReservationServiceTest {
     @Test
     void holdsAvailableSeat() {
         Seat seat = mock(Seat.class);
+        when(seat.getPrice()).thenReturn(new BigDecimal("50.00"));
         when(seatRepository.holdIfAvailable(
                 EVENT_ID, SEAT_ID, SeatStatus.AVAILABLE, SeatStatus.HELD)).thenReturn(1);
         when(seatRepository.findByIdAndEvent_Id(SEAT_ID, EVENT_ID)).thenReturn(Optional.of(seat));
 
-        assertTrue(service.holdSeat(EVENT_ID, SEAT_ID));
+        HeldSeat result = service.holdSeat(EVENT_ID, SEAT_ID);
+        assertTrue(result.held());
+        assertEquals(new BigDecimal("50.00"), result.price());
         verify(seatRepository).holdIfAvailable(
                 EVENT_ID, SEAT_ID, SeatStatus.AVAILABLE, SeatStatus.HELD);
         verify(availabilityService).publish(seat);
@@ -63,7 +67,7 @@ class SeatReservationServiceTest {
                 EVENT_ID, SEAT_ID, SeatStatus.AVAILABLE, SeatStatus.HELD)).thenReturn(0);
         when(seatRepository.existsByIdAndEvent_Id(SEAT_ID, EVENT_ID)).thenReturn(true);
 
-        assertFalse(service.holdSeat(EVENT_ID, SEAT_ID));
+        assertFalse(service.holdSeat(EVENT_ID, SEAT_ID).held());
     }
 
     @Test
@@ -73,6 +77,26 @@ class SeatReservationServiceTest {
         when(seatRepository.existsByIdAndEvent_Id(SEAT_ID, EVENT_ID)).thenReturn(false);
 
         assertThrows(SeatNotFoundException.class, () -> service.holdSeat(EVENT_ID, SEAT_ID));
+    }
+
+    @Test
+    void releasesHeldSeatAndPublishesAvailability() {
+        Seat seat = mock(Seat.class);
+        when(seatRepository.releaseIfHeld(
+                EVENT_ID, SEAT_ID, SeatStatus.HELD, SeatStatus.AVAILABLE)).thenReturn(1);
+        when(seatRepository.findByIdAndEvent_Id(SEAT_ID, EVENT_ID)).thenReturn(Optional.of(seat));
+
+        assertTrue(service.releaseSeat(EVENT_ID, SEAT_ID));
+        verify(availabilityService).publish(seat);
+    }
+
+    @Test
+    void returnsFalseWhenSeatIsAlreadyAvailable() {
+        when(seatRepository.releaseIfHeld(
+                EVENT_ID, SEAT_ID, SeatStatus.HELD, SeatStatus.AVAILABLE)).thenReturn(0);
+        when(seatRepository.existsByIdAndEvent_Id(SEAT_ID, EVENT_ID)).thenReturn(true);
+
+        assertFalse(service.releaseSeat(EVENT_ID, SEAT_ID));
     }
 
     @Test
@@ -105,6 +129,6 @@ class SeatReservationServiceTest {
     private boolean attemptHold(CountDownLatch ready, CountDownLatch start) throws InterruptedException {
         ready.countDown();
         assertTrue(start.await(5, TimeUnit.SECONDS));
-        return service.holdSeat(EVENT_ID, SEAT_ID);
+        return service.holdSeat(EVENT_ID, SEAT_ID).held();
     }
 }

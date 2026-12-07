@@ -4,11 +4,12 @@ The Seat Service is TicketFlow's gRPC service for holding seats and streaming se
 
 ## What it does
 
-The service provides two gRPC methods:
+The service provides three gRPC methods:
 
 | Method | Type | Purpose |
 |---|---|---|
 | `HoldSeat` | Unary | Hold an available seat for an event |
+| `ReleaseSeat` | Unary | Release a held seat after cancellation |
 | `WatchAvailability` | Server streaming | Send the current seat statuses, then stream changes |
 
 The service does not currently expose REST endpoints for creating events or seats. Those records must be inserted into `seat_db` by setup scripts or another approved mechanism.
@@ -24,7 +25,7 @@ The service does not currently expose REST endpoints for creating events or seat
 
 The conditional database update ensures competing requests cannot both hold the same available seat.
 
-**Current scope:** a hold does not expire, and there are no confirmation, release, or payment RPCs. A seat remains `HELD` until another process changes its database status. Treat `HELD` as unavailable.
+**Current scope:** a hold does not expire. `ReleaseSeat` returns a held seat to `AVAILABLE`; ticket-service calls it after cancellation or refund. A seat stays `HELD` while payment is pending.
 
 ## Data model
 
@@ -50,7 +51,7 @@ The database enforces uniqueness of `(event_id, seat_label)`. JPA creates or upd
 There is no event or seat creation RPC yet. To add sample data, start the service once so JPA creates the tables, then open the seat database:
 
 ```powershell
-docker exec -it ticketflow-postgres psql -U postgres -d seat_db
+docker exec -it ticketflow-postgres psql -U ticketflow -d seat_db
 ```
 
 In the `psql` prompt, insert an event and seats. Use the event ID returned by the first statement:
@@ -82,19 +83,37 @@ Response:
 ```proto
 message HoldSeatResponse {
   bool held = 1;
+  string price = 2;
 }
 ```
 
+The `price` field is populated only when the hold succeeds. Ticket-service uses it as the authoritative ticket price.
+
 | Situation | Result |
 |---|---|
-| Seat was available and is now held | `held: true` |
+| Seat was available and is now held | `held: true` and its `price` |
 | Seat exists but is already held | `held: false` |
 | Either ID is zero or negative | gRPC `INVALID_ARGUMENT` |
 | Seat is not part of the specified event | gRPC `NOT_FOUND` |
 
+### `ReleaseSeat`
+
+Request:
+
+```proto
+message ReleaseSeatRequest {
+  int64 event_id = 1;
+  int64 seat_id = 2;
+}
+```
+
+The response contains `released: true` when a `HELD` seat becomes `AVAILABLE`.
+An already available seat returns `released: false`; invalid IDs return
+`INVALID_ARGUMENT`, and a seat outside the event returns `NOT_FOUND`.
+
 ### `WatchAvailability`
 
-The client sends an event ID. The server first sends one `AvailabilityUpdate` per seat in that event, then keeps the stream open and sends an update when a seat is held.
+The client sends an event ID. The server first sends one `AvailabilityUpdate` per seat in that event, then keeps the stream open and sends updates when seats are held or released.
 
 ```proto
 message AvailabilityUpdate {
@@ -111,13 +130,14 @@ The live subscriber registry is in memory and local to this service instance. It
 
 ## Configuration
 
-The service requires these environment variables:
+The service accepts these environment variables (the defaults work with the
+repository's Docker Compose PostgreSQL setup):
 
 | Variable | Example |
 |---|---|
 | `SEAT_DB_URL` | `jdbc:postgresql://localhost:5433/seat_db` |
-| `SEAT_DB_USER` | `postgres` |
-| `SEAT_DB_PASSWORD` | `change_me` |
+| `SEAT_DB_USER` | `ticketflow` |
+| `SEAT_DB_PASSWORD` | `ticketflow` |
 
 Ports and application settings:
 
@@ -128,6 +148,9 @@ Ports and application settings:
 | Health endpoint | `http://localhost:8082/actuator/health` |
 
 Only the Actuator `health` and `info` endpoints are exposed.
+`docker/init.sql` creates a demo event and seats when PostgreSQL initializes a
+new data volume. Database initialization scripts are not rerun for an existing
+volume.
 
 ## Run locally (Windows PowerShell)
 
