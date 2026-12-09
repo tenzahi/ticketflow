@@ -83,4 +83,33 @@ public class SeatGrpcService extends SeatServiceGrpc.SeatServiceImplBase {
                     .asRuntimeException());
         }
     }
+
+    @Override
+    public void listEvents(ListEventsRequest request, StreamObserver<ListEventsResponse> responseObserver) {
+        responseObserver.onNext(ListEventsResponse.newBuilder()
+                .addAllEvents(seatAvailabilityService.listEvents())
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void listSeats(ListSeatsRequest request, StreamObserver<ListSeatsResponse> responseObserver) {
+        if (request.getEventId() <= 0) {
+            responseObserver.onError(Status.INVALID_ARGUMENT
+                    .withDescription("Event ID must be positive")
+                    .asRuntimeException());
+            return;
+        }
+
+        try {
+            responseObserver.onNext(ListSeatsResponse.newBuilder()
+                    .addAllSeats(seatAvailabilityService.listSeats(request.getEventId()))
+                    .build());
+            responseObserver.onCompleted();
+        } catch (EventNotFoundException exception) {
+            responseObserver.onError(Status.NOT_FOUND
+                    .withDescription(exception.getMessage())
+                    .asRuntimeException());
+        }
+    }
 }

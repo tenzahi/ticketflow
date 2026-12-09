@@ -1,0 +1,546 @@
+{
+  "info": {
+    "_postman_id": "ad3e2e67-247e-4b02-97c0-382cf77af917",
+    "name": "TicketFlow",
+    "description": "Collection de tests du projet **TicketFlow** (US-22).\n\n**Avant de lancer :** PostgreSQL (`docker compose up -d`) et les 4 services doivent tourner : gateway 8080, ticket 8081, seat 8082/9090, bank 8083.\n\n**Tout lancer d'un coup :** clic sur la collection, puis **Run**. Chaque requête contient des tests automatiques (onglet *Tests*).\n\n**seat-service (gRPC, port 9090) :** Postman ne permet pas d'exporter les requêtes gRPC dans une collection. Pour le tester : *New* > *gRPC*, adresse `localhost:9090`, importer `seat-service/src/main/proto/seat.proto`, puis :\n- `SeatService/HoldSeat` avec `{ \"event_id\": 1, \"seat_id\": 1 }` : `held: true` la 1re fois, `false` ensuite ;\n- `SeatService/WatchAvailability` avec `{ \"event_id\": 1 }` : flux en direct des places.\n\nDonnées de test (après le premier démarrage du seat-service) :\n`docker exec ticketflow-postgres psql -U ticketflow -d seat_db -c \"INSERT INTO events (name) VALUES ('Concert demo'); INSERT INTO seats (event_id, seat_label, price, status) VALUES (1,'A1',50.00,'AVAILABLE'),(1,'A2',50.00,'AVAILABLE'),(1,'A3',50.00,'AVAILABLE');\"`\n",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. bank-service (SOAP) - port 8083",
+      "description": "Passerelle de paiement SOAP (US-08, US-09). Un service SOAP 1.1 exige l'en-tête Content-Type: text/xml.",
+      "item": [
+        {
+          "name": "Bank - WSDL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{bank}}/ws/bank.wsdl",
+            "description": "Contrat WSDL généré à partir de xsd/bank.xsd."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Le WSDL contient les 2 opérations\", () => {",
+                  "    pm.expect(pm.response.text()).to.include(\"AuthorizePayment\");",
+                  "    pm.expect(pm.response.text()).to.include(\"RefundPayment\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank - AuthorizePayment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{bank}}/ws",
+            "description": "Autoriser un paiement de 50 TND.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:b=\"http://ticketflow.com/bank\">\n  <soapenv:Body>\n    <b:AuthorizePaymentRequest>\n      <b:paymentId>P1</b:paymentId>\n      <b:amount>50</b:amount>\n      <b:currency>TND</b:currency>\n    </b:AuthorizePaymentRequest>\n  </soapenv:Body>\n</soapenv:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Paiement autorisé\", () => {",
+                  "    pm.expect(pm.response.text()).to.match(/<[^>]*success[^>]*>true</);",
+                  "    pm.expect(pm.response.text()).to.include(\"TX-\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank - RefundPayment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{bank}}/ws",
+            "description": "Rembourser un paiement de 50 TND.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:b=\"http://ticketflow.com/bank\">\n  <soapenv:Body>\n    <b:RefundPaymentRequest>\n      <b:paymentId>P1</b:paymentId>\n      <b:amount>50</b:amount>\n      <b:currency>TND</b:currency>\n    </b:RefundPaymentRequest>\n  </soapenv:Body>\n</soapenv:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Remboursement effectué\", () => {",
+                  "    pm.expect(pm.response.text()).to.match(/<[^>]*success[^>]*>true</);",
+                  "    pm.expect(pm.response.text()).to.include(\"REF-\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bank - SOAP Fault (montant 0)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml"
+              }
+            ],
+            "url": "{{bank}}/ws",
+            "description": "Un montant nul doit renvoyer une SOAP Fault de type Client. Le code HTTP 500 est normal pour une SOAP Fault.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:b=\"http://ticketflow.com/bank\">\n  <soapenv:Body>\n    <b:AuthorizePaymentRequest>\n      <b:paymentId>P1</b:paymentId>\n      <b:amount>0</b:amount>\n      <b:currency>TND</b:currency>\n    </b:AuthorizePaymentRequest>\n  </soapenv:Body>\n</soapenv:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 500 (normal pour une SOAP Fault)\", () => pm.response.to.have.status(500));",
+                  "pm.test(\"La réponse est une SOAP Fault\", () => {",
+                  "    pm.expect(pm.response.text()).to.include(\"Fault\");",
+                  "    pm.expect(pm.response.text()).to.include(\"Requete invalide\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. ticket-service (REST) - port 8081",
+      "description": "API REST des spectateurs (US-10). À exécuter dans l'ordre : la création enregistre l'id utilisé par les requêtes suivantes.",
+      "item": [
+        {
+          "name": "Spectateurs - Lister",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ticket}}/api/v1/spectateurs"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"La réponse est une liste\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Créer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ticket}}/api/v1/spectateurs",
+            "description": "Crée un spectateur avec un email unique et mémorise son id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Trabelsi\",\n  \"prenom\": \"Sarra\",\n  \"email\": \"sarra.{{$timestamp}}@mail.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"Un id a été généré\", () => pm.expect(s.id).to.be.a(\"number\"));",
+                  "pm.collectionVariables.set(\"spectateurId\", s.id);",
+                  "pm.collectionVariables.set(\"spectateurEmail\", s.email);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Lire par id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ticket}}/api/v1/spectateurs/{{spectateurId}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"C'est le bon spectateur\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"spectateurId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Modifier",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ticket}}/api/v1/spectateurs/{{spectateurId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Trabelsi\",\n  \"prenom\": \"Sarra Modifiée\",\n  \"email\": \"{{spectateurEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Le prénom est modifié\", () => pm.expect(pm.response.json().prenom).to.eql(\"Sarra Modifiée\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Email invalide (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ticket}}/api/v1/spectateurs",
+            "description": "La validation doit refuser un email mal formé.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Test\",\n  \"email\": \"pasunemail\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Email déjà utilisé (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{ticket}}/api/v1/spectateurs",
+            "description": "Deux spectateurs ne peuvent pas avoir le même email.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Doublon\",\n  \"prenom\": \"Test\",\n  \"email\": \"{{spectateurEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Supprimer",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{ticket}}/api/v1/spectateurs/{{spectateurId}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Spectateurs - Lire après suppression (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ticket}}/api/v1/spectateurs/{{spectateurId}}"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI - Contrat JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{ticket}}/v3/api-docs",
+            "description": "Contrat OpenAPI généré. Interface graphique : http://localhost:8081/swagger-ui.html"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Document OpenAPI\", () => pm.expect(pm.response.json()).to.have.property(\"openapi\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. api-gateway - port 8080",
+      "description": "Point d'entrée unique (US-16) et santé des services (US-17).",
+      "item": [
+        {
+          "name": "Gateway - Spectateurs (via gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/v1/spectateurs",
+            "description": "Le gateway relaie /api/v1/** vers le ticket-service."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"La réponse est une liste\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway - Santé du gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/actuator/health"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Statut UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway - Santé ticket-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/health/ticket"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Statut UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway - Santé seat-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/health/seat"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Statut UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway - Santé bank-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/health/bank"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Statut UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "ticket",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "bank",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "spectateurId",
+      "value": ""
+    },
+    {
+      "key": "spectateurEmail",
+      "value": ""
+    }
+  ]
+}

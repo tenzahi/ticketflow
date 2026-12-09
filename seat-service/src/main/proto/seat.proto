@@ -9,6 +9,8 @@ service SeatService {
   rpc HoldSeat(HoldSeatRequest) returns (HoldSeatResponse);
   rpc ReleaseSeat(ReleaseSeatRequest) returns (ReleaseSeatResponse);
   rpc WatchAvailability(WatchAvailabilityRequest) returns (stream AvailabilityUpdate);
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+  rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
 }
 
 message HoldSeatRequest {
@@ -39,6 +41,33 @@ message AvailabilityUpdate {
   int64 seat_id = 2;
   string seat_label = 3;
   SeatStatus status = 4;
+}
+
+message ListEventsRequest {
+}
+
+message EventInfo {
+  int64 event_id = 1;
+  string name = 2;
+}
+
+message ListEventsResponse {
+  repeated EventInfo events = 1;
+}
+
+message ListSeatsRequest {
+  int64 event_id = 1;
+}
+
+message SeatInfo {
+  int64 seat_id = 1;
+  string seat_label = 2;
+  string price = 3;
+  SeatStatus status = 4;
+}
+
+message ListSeatsResponse {
+  repeated SeatInfo seats = 1;
 }
 
 enum SeatStatus {

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,9 +27,10 @@ public class SpectateurController {
         this.service = service;
     }
 
+    /** Tous les spectateurs, ou seulement celui qui a cet email : GET /api/v1/spectateurs?email=... */
     @GetMapping
-    public List<Spectateur> getAll() {
-        return service.findAll();
+    public List<Spectateur> getAll(@RequestParam(name = "email", required = false) String email) {
+        return email != null ? service.findByEmail(email) : service.findAll();
     }
 
     @GetMapping("/{id}")

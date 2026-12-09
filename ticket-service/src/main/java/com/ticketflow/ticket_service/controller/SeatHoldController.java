@@ -23,7 +23,7 @@ public class SeatHoldController {
     public ResponseEntity<Void> holdSeat(
             @PathVariable long eventId, @PathVariable long seatId) {
         if (!seatHoldClient.holdSeat(eventId, seatId).held()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat is already held");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette place est déjà prise.");
         }
         return ResponseEntity.noContent().build();
     }

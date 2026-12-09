@@ -45,10 +45,10 @@ public class BilletService {
 
         SeatHoldClient.HeldSeat heldSeat = seatHoldClient.holdSeat(request.eventId(), request.seatId());
         if (!heldSeat.held()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat is already held");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette place est déjà prise.");
         }
         if (heldSeat.price() == null || heldSeat.price().signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Seat service returned an invalid price");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Le service des places a renvoyé un prix invalide.");
         }
 
         Billet billet;
@@ -62,7 +62,7 @@ public class BilletService {
                 exception.addSuppressed(releaseException);
             }
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Could not save the ticket after holding the seat", exception);
+                    HttpStatus.SERVICE_UNAVAILABLE, "Le billet n'a pas pu être enregistré. La place a été libérée.", exception);
         }
         return authorizePayment(billet);
     }
@@ -70,6 +70,13 @@ public class BilletService {
     @Transactional(readOnly = true)
     public List<BilletResponse> findAll() {
         return billetRepository.findAllByOrderByIdAsc().stream()
+                .map(BilletResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<BilletResponse> findBySpectateur(Long spectateurId) {
+        return billetRepository.findAllBySpectateur_IdOrderByIdAsc(spectateurId).stream()
                 .map(BilletResponse::from)
                 .toList();
     }
@@ -83,7 +90,7 @@ public class BilletService {
         Billet billet = findBillet(id);
         if (billet.getStatut() != BilletStatus.PAIEMENT_EN_ATTENTE) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Only tickets with PAIEMENT_EN_ATTENTE can retry payment");
+                    HttpStatus.CONFLICT, "Seul un billet en attente de paiement peut être relancé.");
         }
         return authorizePayment(billet);
     }

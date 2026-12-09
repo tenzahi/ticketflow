@@ -17,6 +17,22 @@ services:
       timeout: 5s
       retries: 5
 
+  # Ajoute le concert de démo si la base n'en contient pas, puis s'arrête.
+  seat-seed:
+    image: postgres:16
+    restart: on-failure
+    environment:
+      PGHOST: postgres
+      PGDATABASE: seat_db
+      PGUSER: ${POSTGRES_USER:-ticketflow}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-ticketflow}
+    volumes:
+      - ./docker/seed-demo.sql:/seed-demo.sql:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/seed-demo.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   seat-service:
     build:
       context: ./seat-service
@@ -75,6 +91,14 @@ services:
       - ticket-service
       - seat-service
       - bank-service
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
 
 volumes:
   pgdata:

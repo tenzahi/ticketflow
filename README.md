@@ -54,12 +54,21 @@ Routes du gateway (`api-gateway/src/main/resources/application.properties`) :
 - `/health/ticket`, `/health/seat`, `/health/bank` → `/actuator/health` de chaque service
 
 ## Lancer le projet en local
-Prérequis : Java 17+, Docker.
+Prérequis : Docker Desktop (Java 17+ seulement pour lancer un service hors Docker).
 
 ```bash
 # Optional: copy .env.example to .env and customize Compose settings.
 docker compose up --build -d
 ```
+
+Attendre environ une minute (plusieurs au premier lancement), puis ouvrir le site :
+**http://localhost:3000**. Côté spectateur : concerts, plan de salle en direct,
+achat, « Mes billets », « Mon compte » (identification par email). Le lien
+« Espace admin » en bas de page gère les spectateurs et liste tous les billets.
+Des concerts de démo sont ajoutés automatiquement (`docker/seed-demo.sql`).
+
+Test de bout en bout du back : `node scripts/test-back.mjs` (`--panne` pour simuler
+une panne de la banque). Détails du front : [`frontend/README.md`](frontend/README.md).
 
 Les URLs de `.env.example` sont destinées au réseau Docker Compose. En lançant
 les services directement sur l'hôte, les valeurs locales par défaut ci-dessus

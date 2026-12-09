@@ -1,0 +1,10 @@
+Photos optionnelles (JPG, format paysage, libres de droits : Unsplash, Pexels...)
+
+  hero.jpg         grande image de la page d'accueil
+  concert-1.jpg    affiche du concert n° 1
+  concert-2.jpg    affiche du concert n° 2
+  ...
+
+Le numéro est l'identifiant du concert (http://localhost:8080/api/v1/events).
+Sans photo, le site dessine une affiche colorée à la place.
+Après avoir ajouté des photos : docker compose up -d --build frontend

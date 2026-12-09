@@ -33,7 +33,10 @@ paths:
     get:
       tags: [Billets]
       summary: Lister les billets
+      description: Sans paramètre, tous les billets (espace admin). Avec spectateurId, uniquement ceux de ce spectateur.
       operationId: listerBillets
+      parameters:
+        - { name: spectateurId, in: query, required: false, schema: { type: integer, format: int64, minimum: 1 } }
       responses:
         '200':
           description: Liste des billets
@@ -148,6 +151,65 @@ paths:
                 $ref: '#/components/schemas/Billet'
         '404':
           $ref: '#/components/responses/BilletIntrouvable'
+  /api/v1/events:
+    get:
+      tags: [Seats]
+      summary: Lister les evenements
+      operationId: listerEvenements
+      responses:
+        '200':
+          description: Liste des evenements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer, format: int64, example: 1 }
+                    name: { type: string, example: Demo concert }
+        '503':
+          description: Seat-service indisponible ou delai depasse
+  /api/v1/events/{eventId}/seats:
+    get:
+      tags: [Seats]
+      summary: Lister les places d'un evenement
+      operationId: listerPlaces
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Places avec leur prix et leur statut
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer, format: int64, example: 1 }
+                    label: { type: string, example: A1 }
+                    price: { type: number, example: 50.00 }
+                    status: { type: string, enum: [AVAILABLE, HELD] }
+        '404':
+          description: Evenement introuvable
+        '503':
+          description: Seat-service indisponible ou delai depasse
+  /api/v1/events/{eventId}/availability:
+    get:
+      tags: [Seats]
+      summary: Suivre les places en direct
+      description: Relaie le flux gRPC WatchAvailability en Server-Sent Events (evenement "seat").
+      operationId: suivrePlaces
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Flux SSE
+          content:
+            text/event-stream:
+              schema:
+                type: string
   /api/v1/events/{eventId}/seats/{seatId}/hold:
     post:
       tags: [Seats]
@@ -190,8 +252,11 @@ paths:
   /api/v1/spectateurs:
     get:
       tags: [Spectateurs]
-      summary: Lister tous les spectateurs
+      summary: Lister les spectateurs
+      description: Sans paramètre, tous les spectateurs (espace admin). Avec email, le spectateur qui a cet email (liste vide sinon).
       operationId: listerSpectateurs
+      parameters:
+        - { name: email, in: query, required: false, schema: { type: string, format: email } }
       responses:
         '200':
           description: Liste des spectateurs (vide s'il n'y en a aucun)
@@ -305,12 +370,15 @@ paths:
     delete:
       tags: [Spectateurs]
       summary: Supprimer un spectateur
+      description: Ses billets annules sont supprimes avec lui. Refuse s'il a un billet paye ou en attente.
       operationId: supprimerSpectateur
       responses:
         '204':
-          description: Spectateur supprime (aucun contenu renvoye)
+          description: Spectateur et billets annules supprimes (aucun contenu renvoye)
         '404':
           $ref: '#/components/responses/SpectateurIntrouvable'
+        '409':
+          description: Le spectateur a un billet paye ou en attente ; il faut d'abord l'annuler
 components:
   schemas:
     AchatBillet:

@@ -48,7 +48,7 @@ public class SeatHoldClient {
         }
     }
 
-    private ResponseStatusException mapSeatServiceFailure(StatusRuntimeException exception) {
+    static ResponseStatusException mapSeatServiceFailure(StatusRuntimeException exception) {
         HttpStatus httpStatus = switch (exception.getStatus().getCode()) {
             case INVALID_ARGUMENT -> HttpStatus.BAD_REQUEST;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
@@ -56,7 +56,16 @@ public class SeatHoldClient {
             default -> HttpStatus.BAD_GATEWAY;
         };
         return new ResponseStatusException(
-                httpStatus, "Seat service request failed: " + exception.getStatus().getCode(), exception);
+                httpStatus, seatServiceMessage(exception.getStatus().getCode()), exception);
+    }
+
+    private static String seatServiceMessage(io.grpc.Status.Code code) {
+        return switch (code) {
+            case NOT_FOUND -> "Concert ou place introuvable.";
+            case INVALID_ARGUMENT -> "Demande invalide pour le service des places.";
+            case UNAVAILABLE, DEADLINE_EXCEEDED -> "Le service des places ne répond pas. Réessayez dans quelques secondes.";
+            default -> "Le service des places a renvoyé une erreur.";
+        };
     }
 
     public record HeldSeat(boolean held, BigDecimal price) {

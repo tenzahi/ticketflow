@@ -4,10 +4,13 @@ import com.ticketflow.seat_service.entity.Seat;
 import com.ticketflow.seat_service.entity.SeatStatus;
 import com.ticketflow.seat_service.exception.EventNotFoundException;
 import com.ticketflow.seat_service.grpc.AvailabilityUpdate;
+import com.ticketflow.seat_service.grpc.EventInfo;
+import com.ticketflow.seat_service.grpc.SeatInfo;
 import com.ticketflow.seat_service.repository.EventRepository;
 import com.ticketflow.seat_service.repository.SeatRepository;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,31 @@ public class SeatAvailabilityService {
         }
 
         snapshot.forEach(observer::onNext);
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventInfo> listEvents() {
+        return eventRepository.findAll(Sort.by("id")).stream()
+                .map(event -> EventInfo.newBuilder()
+                        .setEventId(event.getId())
+                        .setName(event.getName())
+                        .build())
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SeatInfo> listSeats(Long eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new EventNotFoundException(eventId);
+        }
+        return seatRepository.findAllByEvent_Id(eventId).stream()
+                .map(seat -> SeatInfo.newBuilder()
+                        .setSeatId(seat.getId())
+                        .setSeatLabel(seat.getSeatLabel())
+                        .setPrice(seat.getPrice().toPlainString())
+                        .setStatus(toGrpcStatus(seat.getStatus()))
+                        .build())
+                .toList();
     }
 
     public synchronized void publish(Seat seat) {
