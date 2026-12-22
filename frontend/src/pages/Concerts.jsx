@@ -61,12 +61,16 @@ export default function Concerts() {
   const { data: concerts, erreur, demarrage, recharger } = useChargement(chargerConcerts)
   const [recherche, setRecherche] = useState('')
   const [filtre, setFiltre] = useState('tous')
+  const [triPrix, setTriPrix] = useState(false)
 
   const visibles = useMemo(() => {
     const garde = FILTRES.find((f) => f.id === filtre).garde
     const texte = recherche.trim().toLocaleLowerCase('fr')
-    return (concerts ?? []).filter((c) => garde(c) && c.name.toLocaleLowerCase('fr').includes(texte))
-  }, [concerts, filtre, recherche])
+       const liste = (concerts ?? []).filter((c) => garde(c) && c.name.toLocaleLowerCase('fr').includes(texte))
+    if (!triPrix) return liste
+    // Du moins cher au plus cher ; les concerts complets (sans prix) à la fin.
+    return liste.sort((a, b) => (a.aPartirDe ?? Number.MAX_VALUE) - (b.aPartirDe ?? Number.MAX_VALUE))
+  }, [concerts, filtre, recherche, triPrix])
 
   const totalLibres = concerts?.reduce((n, c) => n + c.libres, 0) ?? 0
   const prixMin = concerts
@@ -134,6 +138,9 @@ export default function Concerts() {
                 {f.texte}
               </button>
             ))}
+               <button className="puce" aria-pressed={triPrix} onClick={() => setTriPrix(!triPrix)}>
+              Prix croissant
+            </button>
           </div>
         </div>
 
