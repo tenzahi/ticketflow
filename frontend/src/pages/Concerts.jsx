@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { api } from '../api.js'
-import { prix, useChargement } from '../outils.js'
+import { prix, sansAccent, useChargement } from '../outils.js'
 import Affiche from '../components/Affiche.jsx'
 
 async function chargerConcerts() {
@@ -65,8 +65,8 @@ export default function Concerts() {
 
   const visibles = useMemo(() => {
     const garde = FILTRES.find((f) => f.id === filtre).garde
-    const texte = recherche.trim().toLocaleLowerCase('fr')
-       const liste = (concerts ?? []).filter((c) => garde(c) && c.name.toLocaleLowerCase('fr').includes(texte))
+    const texte = sansAccent(recherche.trim())
+       const liste = (concerts ?? []).filter((c) => garde(c) && sansAccent(c.name).includes(texte))
     if (!triPrix) return liste
     // Du moins cher au plus cher ; les concerts complets (sans prix) à la fin.
     return liste.sort((a, b) => (a.aPartirDe ?? Number.MAX_VALUE) - (b.aPartirDe ?? Number.MAX_VALUE))

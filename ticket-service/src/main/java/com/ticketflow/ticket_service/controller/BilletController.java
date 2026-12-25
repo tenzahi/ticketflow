@@ -2,6 +2,7 @@ package com.ticketflow.ticket_service.controller;
 
 import com.ticketflow.ticket_service.dto.AchatBilletRequest;
 import com.ticketflow.ticket_service.dto.BilletResponse;
+import com.ticketflow.ticket_service.entity.BilletStatus;
 import com.ticketflow.ticket_service.service.BilletService;
 import com.ticketflow.ticket_service.service.CancellationResult;
 import com.ticketflow.ticket_service.service.PurchaseResult;
@@ -17,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
 import java.util.List;
 
 @RestController
@@ -30,11 +33,25 @@ public class BilletController {
         this.billetService = billetService;
     }
 
-    /** Tous les billets, ou ceux d'un spectateur : GET /api/v1/billets?spectateurId=... */
+    /** Tous les billets, filtrés au choix : GET /api/v1/billets?spectateurId=...&statut=PAYE */
     @GetMapping
     public List<BilletResponse> findAll(
-            @RequestParam(name = "spectateurId", required = false) Long spectateurId) {
-        return spectateurId != null ? billetService.findBySpectateur(spectateurId) : billetService.findAll();
+            @RequestParam(name = "spectateurId", required = false) Long spectateurId,
+            @RequestParam(name = "statut", required = false) String statut) {
+        if (statut != null) {
+            verifierStatut(statut);
+        }
+        List<BilletResponse> billets =
+                spectateurId != null ? billetService.findBySpectateur(spectateurId) : billetService.findAll();
+        return statut == null ? billets : billets.stream().filter(b -> b.statut().equals(statut)).toList();
+    }
+
+    private static void verifierStatut(String statut) {
+        List<String> connus = Arrays.stream(BilletStatus.values()).map(Enum::name).toList();
+        if (!connus.contains(statut)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Statut inconnu : " + statut + ". Statuts possibles : " + String.join(", ", connus) + ".");
+        }
     }
 
     @GetMapping("/{id}")
