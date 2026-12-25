@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../App.jsx'
-import { STATUTS, date, nomComplet, prix, useChargement } from '../outils.js'
+import { STATUTS, date, nomComplet, prix, totalDepense, useChargement } from '../outils.js'
 import Affiche from '../components/Affiche.jsx'
 import Identification from '../components/Identification.jsx'
 
@@ -93,6 +93,11 @@ export default function Billets() {
         </section>
       )}
       {moi && !data && !erreur && !demarrage && <p className="info">Chargement des billets…</p>}
+      {moi && mesBillets && (
+        <p className="info">
+          Total dépensé : <strong>{prix(totalDepense(mesBillets))}</strong>
+        </p>
+      )}
       {moi && mesBillets?.length === 0 && (
         <div className="vide">
           <p>Aucun billet pour l'instant.</p>
