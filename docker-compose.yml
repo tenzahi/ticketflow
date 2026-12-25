@@ -92,6 +92,12 @@ services:
       - seat-service
       - bank-service
 
+  ia-service:
+    build:
+      context: ./ia
+    ports:
+      - "8090:8090"
+
   frontend:
     build:
       context: ./frontend
