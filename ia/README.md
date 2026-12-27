@@ -2,6 +2,7 @@
 
 Le modèle prédit si un concert risque d'être complet dans les 7 jours. Le service `service.py`
 l'expose, et la page des concerts affiche « Bientôt complet » (TICK-12).
+Le bouton « Voir la prévision IA » liste ces concerts et rappelle que des données sont simulées.
 
 ## Lancer sans Docker
 

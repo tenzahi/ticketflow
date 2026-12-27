@@ -259,6 +259,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .section-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .section-tete h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
 
+.prevision { display: grid; justify-items: start; gap: 0.8rem; margin-bottom: 1.4rem; }
+.prevision .panneau { width: 100%; }
+.prevision .panneau[hidden] { display: none; }
+.prevision a { color: var(--violet-clair); }
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); gap: 1.4rem; }
 .carte {
   display: flex;

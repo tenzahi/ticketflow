@@ -73,7 +73,9 @@ export default function Concerts() {
   }, [concerts, filtre, recherche, triPrix])
 
   // Prévision de l'IA, demandée après l'affichage pour ne pas ralentir la page.
-  const [bientotComplets, setBientotComplets] = useState([])
+  // null tant que l'IA n'a pas répondu.
+  const [bientotComplets, setBientotComplets] = useState(null)
+  const [previsionOuverte, setPrevisionOuverte] = useState(false)
   useEffect(() => {
     const aPrevoir = (concerts ?? []).filter((c) => c.libres > 0)
     if (!aPrevoir.length) return
@@ -87,6 +89,8 @@ export default function Concerts() {
       actif = false
     }
   }, [concerts])
+
+  const prevus = concerts?.filter((c) => c.libres > 0 && bientotComplets?.includes(c.id)) ?? []
 
   const totalLibres = concerts?.reduce((n, c) => n + c.libres, 0) ?? 0
   const prixMin = concerts
@@ -180,6 +184,42 @@ export default function Concerts() {
           </p>
         )}
 
+        {concerts?.length > 0 && (
+          <div className="prevision">
+            <button
+              className="bouton petit"
+              aria-expanded={previsionOuverte}
+              aria-controls="prevision-ia"
+              onClick={() => setPrevisionOuverte(!previsionOuverte)}
+            >
+              {previsionOuverte ? 'Masquer la prévision IA' : 'Voir la prévision IA'}
+            </button>
+            <div id="prevision-ia" className="panneau" hidden={!previsionOuverte}>
+              <h3>Prévision de l'IA</h3>
+              {bientotComplets === null ? (
+                <p className="info">La prévision n'est pas disponible pour le moment.</p>
+              ) : prevus.length === 0 ? (
+                <p className="info">Aucun concert ne risque d'être complet dans les 7 prochains jours.</p>
+              ) : (
+                <>
+                  <p>Ces concerts risquent d'être complets dans les 7 prochains jours :</p>
+                  <ul>
+                    {prevus.map((c) => (
+                      <li key={c.id}>
+                        <a href={`#/concert/${c.id}`}>{c.name}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p className="discret">
+                Le modèle utilise les places libres, le prix et des données simulées : date du concert, ventes et
+                promotions.
+              </p>
+            </div>
+          </div>
+        )}
+
         <ul className="grille">
           {visibles.map((c) => {
             const vendues = c.total ? Math.round(((c.total - c.libres) / c.total) * 100) : 0
@@ -193,7 +233,7 @@ export default function Concerts() {
                         ? 'Complet'
                         : `${c.libres} ${c.libres > 1 ? 'places libres' : 'place libre'} sur ${c.total}`}
                     </p>
-                    {c.libres > 0 && bientotComplets.includes(c.id) && (
+                    {prevus.includes(c) && (
                       <p>
                         <span className="statut attente">Bientôt complet</span>
                       </p>
