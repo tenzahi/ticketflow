@@ -10,6 +10,10 @@ export const STATUTS = {
 const nombre = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 export const prix = (montant, devise = 'TND') => `${nombre.format(montant)} ${devise}`
 
+/** Somme des billets payés ; les billets en attente ou annulés ne comptent pas. */
+export const totalDepense = (billets) =>
+  billets.filter((b) => b.statut === 'PAYE').reduce((total, b) => total + Number(b.montant), 0)
+
 export const date = (iso) =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
