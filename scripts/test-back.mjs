@@ -172,9 +172,14 @@ async function principal() {
   const r1 = await soap('RefundPayment', `test-${marque}`, '10.00')
   verifier('RefundPayment accepté', r1.code === 200 && /REF-/.test(r1.texte), `${r1.code} ${r1.texte.slice(0, 150)}`)
 
-  titre('Cas limite')
-  const suppr = await http('DELETE', `${V1}/spectateurs/${id}`)
-  verifier('supprimer un spectateur qui a des billets : refus propre (409)', suppr.code === 409, `${suppr.code}`)
+  titre('Supprimer un spectateur qui a un billet')
+  const client = await http('POST', `${V1}/spectateurs`, { ...moi, email: `client-${marque}@ticketflow.test` })
+  attendre('création du spectateur', client, 201)
+  const sonBillet = await acheter(client.data?.id, concert.id, place.id)
+  attendre('achat de son billet', sonBillet, 201)
+  attendre('suppression refusée avec un billet payé', await http('DELETE', `${V1}/spectateurs/${client.data?.id}`), 409)
+  attendre('annulation de son billet', await http('DELETE', `${V1}/billets/${sonBillet.data?.id}`), 204)
+  attendre('suppression acceptée, billet annulé', await http('DELETE', `${V1}/spectateurs/${client.data?.id}`), 204)
 
   if (process.argv.includes('--panne')) {
     titre('Panne de la banque (repli PAIEMENT_EN_ATTENTE)')
