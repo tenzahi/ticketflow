@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../App.jsx'
-import { nomComplet, useChargement } from '../outils.js'
+import { nomComplet, sansAccent, useChargement } from '../outils.js'
 import FormulaireSpectateur from '../components/FormulaireSpectateur.jsx'
 
 /** Espace admin : gestion des spectateurs (CRUD du ticket-service). */
@@ -10,6 +10,12 @@ export default function Spectateurs() {
   const { data: spectateurs, erreur, demarrage, recharger } = useChargement(api.spectateurs)
   const [edite, setEdite] = useState(null)
   const [aSupprimer, setASupprimer] = useState(null)
+  const [recherche, setRecherche] = useState('')
+
+  const texte = sansAccent(recherche.trim())
+  const visibles = (spectateurs ?? []).filter((s) =>
+    sansAccent(`${s.prenom} ${s.nom} ${s.prenom} ${s.email}`).includes(texte),
+  )
 
   async function enregistrer(valeurs) {
     if (edite) {
@@ -55,8 +61,27 @@ export default function Spectateurs() {
         <section className="panneau">
           <h2>Liste</h2>
           {spectateurs?.length === 0 && <p className="info">Aucun spectateur. Ajoutez le premier avec le formulaire.</p>}
+          {spectateurs?.length > 0 && (
+            <label className="champ">
+              <span>Rechercher un spectateur</span>
+              <input
+                type="search"
+                placeholder="Nom ou email"
+                value={recherche}
+                onChange={(e) => setRecherche(e.target.value)}
+              />
+            </label>
+          )}
+          {spectateurs?.length > 0 && visibles.length === 0 && (
+            <p className="info">
+              Aucun spectateur ne correspond.{' '}
+              <button className="lien" onClick={() => setRecherche('')}>
+                Voir tous les spectateurs
+              </button>
+            </p>
+          )}
           <ul className="liste">
-            {spectateurs?.map((s) => (
+            {visibles.map((s) => (
               <li key={s.id}>
                 <div>
                   <strong>{nomComplet(s)}</strong>
