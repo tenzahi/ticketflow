@@ -13,6 +13,10 @@ export const prix = (montant, devise = 'TND') => `${nombre.format(montant)} ${d
 export const date = (iso) =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
+/** « Saïd » devient « said », pour chercher sans tenir compte des accents ni des majuscules. */
+export const sansAccent = (texte) =>
+  texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
+
 export const nomComplet = (s) => `${s.prenom} ${s.nom}`
 
 /** Erreur passagère : back en train de démarrer ou service momentanément absent. */
