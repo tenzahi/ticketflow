@@ -1,0 +1,7 @@
+{
+  "Demo concert": { "ventes_moyennes": 0.1, "jours_avant": 45, "promotion": 0 },
+  "Nuit du Malouf": { "ventes_moyennes": 0.4, "jours_avant": 30, "promotion": 0 },
+  "Jazz à Sidi Bou Saïd": { "ventes_moyennes": 0.8, "jours_avant": 40, "promotion": 0 },
+  "Tunis Rap Live": { "ventes_moyennes": 2.4, "jours_avant": 10, "promotion": 1 },
+  "Symphonie à la Cité de la Culture": { "ventes_moyennes": 1.5, "jours_avant": 12, "promotion": 0 }
+}

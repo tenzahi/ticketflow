@@ -72,6 +72,22 @@ export const api = {
   relancerPaiement: (id) => appeler('PUT', `${V1}/billets/${id}`),
   annuler: (id) => appeler('DELETE', `${V1}/billets/${id}`),
 
+  /** Les identifiants des concerts bientôt complets. L'IA est facultative : aucun si elle ne répond pas. */
+  bientotComplets: async (concerts) => {
+    try {
+      const res = await fetch('/ia/previsions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(concerts),
+        signal: AbortSignal.timeout(5000),
+      })
+      if (!res.ok) return []
+      return (await res.json()).filter((p) => p.bientot_complet).map((p) => p.id)
+    } catch {
+      return []
+    }
+  },
+
   sante: async (service) => {
     try {
       const res = await fetch(`/health/${service}`, { signal: AbortSignal.timeout(5000) })

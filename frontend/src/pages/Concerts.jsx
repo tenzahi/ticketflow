@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api.js'
 import { prix, useChargement } from '../outils.js'
 import Affiche from '../components/Affiche.jsx'
@@ -71,6 +71,22 @@ export default function Concerts() {
     // Du moins cher au plus cher ; les concerts complets (sans prix) à la fin.
     return liste.sort((a, b) => (a.aPartirDe ?? Number.MAX_VALUE) - (b.aPartirDe ?? Number.MAX_VALUE))
   }, [concerts, filtre, recherche, triPrix])
+
+  // Prévision de l'IA, demandée après l'affichage pour ne pas ralentir la page.
+  const [bientotComplets, setBientotComplets] = useState([])
+  useEffect(() => {
+    const aPrevoir = (concerts ?? []).filter((c) => c.libres > 0)
+    if (!aPrevoir.length) return
+    let actif = true
+    api
+      .bientotComplets(
+        aPrevoir.map((c) => ({ id: c.id, nom: c.name, capacite: c.total, places_libres: c.libres, prix: c.aPartirDe })),
+      )
+      .then((ids) => actif && setBientotComplets(ids))
+    return () => {
+      actif = false
+    }
+  }, [concerts])
 
   const totalLibres = concerts?.reduce((n, c) => n + c.libres, 0) ?? 0
   const prixMin = concerts
@@ -177,6 +193,11 @@ export default function Concerts() {
                         ? 'Complet'
                         : `${c.libres} ${c.libres > 1 ? 'places libres' : 'place libre'} sur ${c.total}`}
                     </p>
+                    {c.libres > 0 && bientotComplets.includes(c.id) && (
+                      <p>
+                        <span className="statut attente">Bientôt complet</span>
+                      </p>
+                    )}
                     <div className="jauge" aria-hidden="true">
                       <span style={{ width: `${vendues}%` }} />
                     </div>
